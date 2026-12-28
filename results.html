@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>現場互動｜全部結果</title>
+<link rel="stylesheet" href="style.css"><style>
+:root{--u:min(1vw,1.7778vh)}
+html,body{height:100%}body{font-size:calc(1.55*var(--u));padding:calc(1.6*var(--u)) calc(2.4*var(--u));display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:calc(2*var(--u));margin-bottom:calc(.8*var(--u))}h1{margin:0;font-size:calc(2.9*var(--u));line-height:1.2}
+#n{font-size:calc(1.9*var(--u));margin-right:auto}@media(max-width:800px){header{flex-wrap:wrap}footer{order:9;width:100%}}#back{padding:8px 16px;font-size:18px;font-weight:700;margin-bottom:14px;align-self:flex-start}#qr{width:calc(6.5*var(--u));padding:0;border-width:1px;flex:none}#qr svg,#big svg{display:block;width:100%;height:auto}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1.12fr 2fr;grid-template-rows:minmax(0,1fr);gap:calc(2.2*var(--u))}#polls{display:grid;grid-template-columns:1fr 1fr;gap:calc(2.2*var(--u))}
+h2{margin:0 0 calc(.6*var(--u));font-size:calc(1.75*var(--u));line-height:1.3}h2 small{font-size:calc(1.3*var(--u));font-weight:400}
+#game{display:flex;flex-direction:column;min-height:0}#list{min-height:0;overflow:auto;border:1px solid var(--line)}#game>:not(#list){flex:none}
+table{width:100%;border-collapse:separate;border-spacing:0}th{position:sticky;top:0}th,td{border:solid var(--line);border-width:0 1px 1px 0;padding:calc(.3*var(--u)) calc(.5*var(--u));text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th{background:#eee}th:nth-child(2),td:nth-child(2){text-align:left;width:40%;white-space:normal;word-break:break-all}td:nth-child(3){font-weight:700}tr.top td{background:var(--tint)}tr>:last-child{border-right:0}tbody tr:last-child td{border-bottom:0}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:calc(.6*var(--u));margin:calc(1*var(--u)) 0}.tiles div{border:1px solid var(--line);border-radius:calc(.5*var(--u));padding:calc(.4*var(--u)) calc(.7*var(--u));font-size:calc(1.3*var(--u));min-width:0}
+.tiles b{display:block;font-size:calc(2.1*var(--u));line-height:1.25;white-space:nowrap}.tiles small{display:block;font-size:calc(1.25*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poll{margin-bottom:calc(1.1*var(--u))}
+.bar{display:grid;grid-template-columns:calc(12*var(--u)) 1fr calc(9.6*var(--u));gap:calc(.6*var(--u));align-items:center;margin-bottom:calc(.14*var(--u));font-size:calc(1.45*var(--u));line-height:1.25}
+.bar i{display:block;height:calc(1.5*var(--u));background:var(--navy);transition:width .5s}.bar b{white-space:nowrap}
+footer{font-size:calc(1.2*var(--u))}#w{font-size:calc(1.4*var(--u));line-height:1.3}#gn{display:block}
+#big{position:fixed;inset:0;background:#fff;display:grid;place-content:center;justify-items:center;gap:2vh;font-size:3.4vh;text-align:center}#big div{width:62vh}#big button{padding:1vh 4vh}
+@media(max-width:800px){:root{--u:11px}html,body{height:auto}body{padding:16px}main,#polls{display:block}#list{max-height:60vh}.tiles{grid-template-columns:1fr 1fr}section{margin-bottom:28px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style></head><body>
+<button id="back" hidden>← 回到我的頁面</button>
+<header><h1>大家的結果</h1><span id="n">連線中…</span><button id="qr" title="放大 QR code" aria-label="放大 QR code"></button><footer id="f"></footer></header>
+<main><section id="game"><h2>岩石打地鼠：<span id="topic"></span> <small id="gn"></small></h2>
+<div id="list" tabindex="0" aria-label="遊戲名次"><table><thead><tr><th>名次</th><th>暱稱</th><th>得分</th><th>正確率</th><th>反應</th></tr></thead><tbody id="r"></tbody></table></div><div class="tiles" id="k"></div><div id="w"></div></section>
+<section id="polls"></section></main>
+<div id="big" hidden><b>掃描後，照自己的速度完成</b><div></div><button>看結果</button></div>
+<script src="qrcode.js"></script><script src="config.js"></script><script src="settings.js"></script><script src="api.js"></script><script src="demo.js"></script><script>
+const $ = id => document.getElementById(id), big = $('big');
+// 聽眾從完成頁進來時網址有 ?me：顯示返回按鈕，並放慢更新，避免很多手機同時查詢
+const ME = new URLSearchParams(location.search).has('me');
+$('back').hidden = !ME; $('back').onclick = () => { location.href = 'index.html'; };
+const q = qrcode(0, 'M'); q.addData(new URL('index.html', location.href).href.replace(/index\.html$/, location.protocol === 'file:' ? 'index.html' : '')); q.make();
+const svg = q.createSvgTag({ scalable: true, margin: 4 }); $('qr').innerHTML = svg; big.children[1].innerHTML = svg;
+$('qr').onclick = () => { big.hidden = false; big.children[2].focus(); }; big.children[2].onclick = () => { big.hidden = true; };
+const pct = v => v == null ? '—' : Math.round(v * 100) + '%', sec = v => v == null ? '—' : (v / 1000).toFixed(2) + ' 秒';
+$('topic').textContent = '只敲' + GAME_TOPIC;
+const cards = QUESTIONS.map(q => `<div class="poll"><h2>${q.title} <small></small></h2>${q.options.map(o => `<div class="bar"><span>${o}</span><div><i style="width:0"></i></div><b></b></div>`).join('')}</div>`);
+// 分成兩欄，讓兩欄的高度最接近
+const size = QUESTIONS.map(q => q.options.length + 2), sum = l => l.reduce((a, b) => a + b, 0), tall = k => Math.max(sum(size.slice(0, k)), sum(size.slice(k)));
+const half = size.map((_, k) => k + 1).sort((a, b) => tall(a) - tall(b))[0];
+$('polls').innerHTML = `<div>${cards.slice(0, half).join('')}</div><div>${cards.slice(half).join('')}</div>`;
+const boxes = document.querySelectorAll('.poll');
+function draw(d) {
+  $('n').textContent = `${d.joined} 人參加，${d.done} 人完成`;
+  $('gn').textContent = `${d.players} 人玩過，共 ${d.plays} 局`;
+  $('r').innerHTML = d.rank.map((p, i) => `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.score}</td><td>${pct(p.accuracy)}</td><td>${sec(p.reaction)}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center">還沒有人完成遊戲</td></tr>';
+  $('k').innerHTML = [['平均得分', d.score == null ? '—' : d.score.toFixed(1)], ['平均正確率', pct(d.accuracy)], ['反應最快', sec(d.fast?.v), d.fast?.name], ['最高連擊', d.combo?.v ?? '—', d.combo?.name]]
+    .map(([l, v, n]) => `<div>${l}<b>${v}</b>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('');
+  $('w').innerHTML = d.wrong.length ? '<b>最常敲錯：</b>' + d.wrong.slice(0, 3).map(([n, v]) => `${esc(n)} ${v} 次`).join('、') : '';
+  QUESTIONS.forEach((q, i) => {
+    const p = d.polls[i] || { n: 0, counts: {} }, box = boxes[i];
+    box.querySelector('small').textContent = `${p.n} 人回答${q.multi ? '，複選' : ''}`;
+    q.options.forEach((o, k) => { const v = p.counts[o] || 0, bar = box.children[k + 1]; bar.querySelector('i').style.width = (p.n ? v / p.n * 100 : 0) + '%'; bar.lastChild.textContent = p.n ? `${pct(v / p.n)}（${v} 人）` : '—'; });
+  });
+}
+async function loop() {
+  if (document.hidden) return setTimeout(loop, 2000);      // 沒在看的分頁不查詢
+  try { draw(await getData('results')); $('f').textContent = '更新時間 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false }); }
+  catch { $('f').textContent = '暫時連不上試算表，會自動重試。'; }
+  setTimeout(loop, ME ? 20000 + Math.random() * 5000 : 8000);
+}
+if (DEMO) { draw(demoData()); $('f').textContent = '試用模式：以上都是模擬資料，不是真實結果。'; } else loop();
+</script></body></html>

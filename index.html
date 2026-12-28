@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>現場互動｜參加</title>
+<link rel="stylesheet" href="style.css"><style>
+html,body{height:100%}body{display:flex;flex-direction:column;font-size:20px}
+#demo{padding:6px 16px;background:#FFF1D6;border-bottom:1px solid var(--line);font-size:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);font-size:18px}
+header button{padding:6px 14px;font-weight:700;white-space:nowrap}
+main{flex:1;min-height:0;overflow:auto;padding:24px 20px;width:100%;max-width:720px;margin:0 auto}
+h1{margin:0 0 12px;font-size:28px;line-height:1.35}p{margin:0 0 16px;line-height:1.6}
+input{width:100%;padding:12px;border:2px solid var(--line);border-radius:8px;font-size:22px}
+.opt,.wide{display:block;width:100%;padding:16px;margin:0 0 12px;font-size:22px;text-align:left}
+.wide{text-align:center;margin-top:16px;font-weight:700}
+.opt[aria-pressed=true]{background:var(--tint);border-color:var(--navy);box-shadow:inset 0 0 0 2px var(--navy);font-weight:700}
+.nav{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+iframe{flex:1;min-height:0;width:100%;border:0}#net{padding:6px 16px 10px;font-size:16px;min-height:36px;text-align:center}
+</style></head><body>
+<div id="demo" hidden>試用模式：資料不會送出</div>
+<header id="bar" hidden><span id="where"></span><button id="next"></button></header>
+<main id="main"></main><iframe id="game" title="岩石打地鼠" hidden></iframe><div id="net" role="status"></div>
+<script src="config.js"></script><script src="settings.js"></script><script src="api.js"></script><script>
+const $ = id => document.getElementById(id), GAME = QUESTIONS.length, LAST = GAME + 1, KEY = 'rocksheet2';   // 步驟：0 起是問題，接著遊戲，最後是完成頁
+const blank = name => ({ id: [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''),
+  session: '', name, step: 0, game: null, answers: QUESTIONS.map(() => []), done: false, rev: 0, sent: 0 });
+let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!S || S.answers?.length !== QUESTIONS.length) S = blank('');
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+let playing = false, busy = false, delay = 0, timer = 0;
+
+// 每完成一步就送出整份進度；沒送成功會自動重送，重複送也只會更新同一列
+function change() { S.rev++; keep(); push(); }
+async function push() {
+  clearTimeout(timer);
+  if (DEMO || busy || !S.name || S.sent === S.rev) return status();
+  busy = true; status(); const rev = S.rev, me = S;
+  try {
+    const { id, session, name, game, answers, done } = S, r = await sendData({ id, session, name, game, answers, done });
+    if (S === me) { if (r.reset) restart(r.session); else { S.session = r.session; S.sent = rev; keep(); } }
+    delay = 0;
+  } catch { delay = Math.min((delay || 1500) * 2, 30000); }
+  busy = false; status();
+  if (delay) timer = setTimeout(push, delay * (0.7 + Math.random() * 0.6)); else if (S.sent !== S.rev) push();
+}
+function status() {
+  $('net').textContent = DEMO || !S.name ? '' : S.sent === S.rev ? '已儲存' : delay ? '還沒送出，會自動重試，請先不要關閉這一頁' : '儲存中…';
+}
+function restart(session) { S = blank(S.name); S.session = session; keep(); playing = false; name_('新的一場開始了'); }
+
+function show(isGame) { $('main').hidden = isGame; $('game').hidden = !isGame; if (!isGame) $('game').removeAttribute('src'); $('main').scrollTop = 0; }
+function name_(title) {
+  show(false); $('bar').hidden = true;
+  $('main').innerHTML = `<h1>${title}</h1><p>先回答 ${GAME} 個問題，最後玩一局 10 秒的「岩石打地鼠」，可以照自己的速度完成。</p><form id="f"><p><label for="n">取一個暱稱，會顯示在大螢幕上。請不要用真實姓名。</label></p><input id="n" maxlength="10" required autocomplete="off" value="${esc(S.name)}"><button class="wide main">開始</button></form>`;
+  $('f').onsubmit = e => { e.preventDefault(); const v = $('n').value.replace(/^[\s=+\-@']+/, '').trim(); if (!v) return; S.name = v; change(); draw(); };
+}
+function go(step) { S.step = step; keep(); draw(); }
+function draw() {
+  if (!S.name) return name_('歡迎參加');
+  $('bar').hidden = false;
+  $('where').textContent = S.step === LAST ? S.name : `第 ${S.step + 1} 步，共 ${LAST} 步`;
+  // 六題都答過的人，可以從任何一題直接跳到遊戲
+  $('next').hidden = S.step === LAST || (S.step < GAME && !S.answers.every(a => a.length));
+  if (S.step === GAME) {
+    $('next').textContent = S.game ? '完成' : '略過遊戲'; $('next').className = S.game ? 'main' : ''; $('next').disabled = playing;
+    if ($('game').hidden) { show(true); $('game').src = 'game.html?topic=' + encodeURIComponent(GAME_TOPIC); }
+    return;
+  }
+  show(false); $('next').textContent = '直接玩遊戲'; $('next').className = 'main'; $('next').disabled = false;
+  if (S.step === LAST) return finished();
+  question(S.step);
+}
+$('next').onclick = () => { if (S.step < GAME) return go(GAME); S.step = LAST; if (S.done) keep(); else { S.done = true; change(); } draw(); };
+function finished() {
+  $('main').innerHTML = `<h1>全部完成，謝謝！</h1>${S.game ? `<p>最佳得分：<b>${S.game.score} 分</b>（玩了 ${S.game.plays} 局）</p>` : ''}<button class="wide main" id="see">看大家的結果</button><button class="wide" id="again">${S.game ? '再玩一次遊戲' : '玩遊戲'}</button><button class="wide" id="edit">修改答案</button><button class="wide" id="ren">改暱稱</button>`;
+  $('see').onclick = () => { location.href = 'results.html?me'; }; $('again').onclick = () => go(GAME); $('edit').onclick = () => go(0); $('ren').onclick = () => name_('改暱稱');
+}
+function question(i) {
+  const q = QUESTIONS[i], last = i === GAME - 1; let picks = S.answers[i];
+  $('main').innerHTML = `<h1>${q.title}</h1><p>${q.hint ? q.hint + '。<br>' : ''}${q.multi ? '可複選' : '選一個'}</p>`
+    + q.options.map((o, k) => `<button class="opt" data-k="${k}">${o}</button>`).join('')
+    + `<div class="nav"><button class="wide" id="back"${i || S.done ? '' : ' disabled'}>${i || !S.done ? '上一題' : '取消'}</button><button class="wide main" id="ok">${!last ? '下一題' : S.done ? '完成' : '最後玩遊戲'}</button></div>`;
+  const paint = () => { document.querySelectorAll('.opt').forEach(b => b.setAttribute('aria-pressed', picks.includes(q.options[b.dataset.k]))); $('ok').disabled = !picks.length; };
+  document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    const o = q.options[b.dataset.k];
+    if (!q.multi) picks = [o];
+    else if (picks.includes(o)) picks = picks.filter(x => x !== o);
+    else picks = o === q.none ? [o] : [...picks.filter(x => x !== q.none), o];
+    paint();
+  });
+  $('back').onclick = () => go(i ? i - 1 : LAST);
+  $('ok').onclick = () => { S.answers[i] = q.options.filter(o => picks.includes(o)); S.step = last && S.done ? LAST : i + 1; change(); draw(); };
+  paint();
+}
+// 每人取最高分；同分比正確率，再比平均反應時間
+const better = (a, b) => a.score - b.score || (a.accuracy ?? 0) - (b.accuracy ?? 0) || (b.reaction ?? 1e9) - (a.reaction ?? 1e9);
+addEventListener('message', e => {
+  if (e.source !== $('game').contentWindow || e.data?.from !== 'rock-sort') return;
+  if (e.data.type === 'start') playing = true;
+  if (e.data.type === 'finish') {
+    playing = false; const p = e.data.play, old = S.game;
+    if (p.completed && (old?.plays ?? 0) < 30) {
+      const now = { score: p.score, accuracy: p.accuracy, reaction: p.avgReactionMs }, best = old && better(old, now) >= 0 ? old : now;
+      const fast = [old?.fastest, p.hits >= 3 ? p.avgReactionMs : null].filter(v => v != null);
+      S.game = { score: best.score, accuracy: best.accuracy, reaction: best.reaction, fastest: fast.length ? Math.min(...fast) : null,
+        combo: Math.max(old?.combo ?? 0, p.maxCombo), plays: (old?.plays ?? 0) + 1, wrong: [...(old?.wrong ?? []), ...p.wrongRocks].slice(0, 200) };
+      S.done = true; change();
+    }
+  }
+  draw();
+});
+$('demo').hidden = !DEMO; draw(); push();
+// 講者開始新場次後，重新整理就會從頭開始
+if (!DEMO) getData('session').then(r => { if (S.session && S.session !== r.session && !playing) restart(r.session); }).catch(() => {});
+</script></body></html>

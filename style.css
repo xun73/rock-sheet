@@ -1,0 +1,10 @@
+:root{--ink:#111;--line:#444;--navy:#1F4E79;--tint:#E8EFF6}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:#fff;border:2px solid var(--line);border-radius:8px}
+button:hover{background:var(--tint)}
+button:disabled{opacity:.45;cursor:default}
+button.on,button.main{background:var(--navy);border-color:var(--navy);color:#fff}
+:focus-visible{outline:3px solid #E08A00;outline-offset:2px}

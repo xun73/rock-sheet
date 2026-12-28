@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>岩石打地鼠</title>
+<style>
+:root{
+  --sand:#d9b382; --rock:#5c6770; --soil:#22282d; --soil-rim:#8b969d;
+  --ink:#232a2f; --paper:#fff8ea; --red:#c23b22;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);
+  background:var(--sand) repeating-linear-gradient(176deg,#d9b382 0 70px,#cfa36f 70px 96px,#e2c197 96px 150px,#c4935f 150px 162px) fixed;
+  font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+main{width:min(560px,100%);margin:0 auto;padding:16px}
+h1{margin:0 0 12px;font-size:28px;font-weight:900}
+button,input{font:inherit}
+button{cursor:pointer;border:2px solid var(--ink);border-radius:10px;background:var(--paper);color:var(--ink);padding:8px 14px;font-weight:700}
+button:hover{background:#ffe9b0}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.primary{background:var(--red);color:#fff;font-size:22px;padding:12px 32px}
+.primary:hover{background:#b93122}
+
+.hud{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
+.hud b{font-size:34px;font-variant-numeric:tabular-nums}
+.bar{height:12px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);overflow:hidden;margin:4px 0 14px}
+.bar i{display:block;height:100%;background:var(--red);transform-origin:left}
+
+.stage{display:grid}
+.stage>*{grid-area:1/1;min-width:0}
+.board{align-self:start;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px;background:var(--rock);
+  border-radius:20px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg stroke='%23232a2f' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M17 15l5-5 19 22-6 6z' fill='%23c23b22'/%3E%3Cpath d='M3 13L13 3l5 4q8-3 15 0-8 1-11 6l-9 7z' fill='%23dfe5e8'/%3E%3C/g%3E%3C/svg%3E") 8 8,crosshair}
+.hole{position:relative;aspect-ratio:1;overflow:hidden;border-radius:0 0 50% 50%/0 0 26% 26%}
+.hole::before{content:"";position:absolute;left:3%;right:3%;bottom:2%;height:46%;border-radius:50%;background:var(--soil);border:5px solid var(--soil-rim)}
+.gem{display:block;overflow:visible}
+.target{position:absolute;left:8%;width:84%;height:84%;bottom:6%;display:flex;flex-direction:column;align-items:center;transform:translateY(125%);transition:transform .09s ease-out}
+.target .gem{width:86%;flex:1;min-height:0}
+.name{background:var(--paper);border:2px solid var(--ink);border-radius:8px;padding:0 8px;margin-top:-8px;font-size:clamp(15px,3.6vw,20px);font-weight:900;line-height:1.45;white-space:nowrap;position:relative}
+.up .target{transform:none}
+.bonk .target{transform:translateY(12%) scale(1.15,.7);filter:brightness(1.7);transition-duration:.05s}
+.key{position:absolute;left:2%;top:4%;font-size:13px;font-weight:700;color:var(--paper);opacity:.75}
+.pop{position:absolute;inset:0 0 auto;text-align:center;font-size:22px;font-weight:900;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;pointer-events:none;animation:pop .5s forwards}
+.pop.bad{color:#ffd9d2;-webkit-text-stroke-color:#8f2015;animation-duration:1s;animation-timing-function:ease-in}
+@keyframes pop{to{transform:translateY(-8px);opacity:0}}
+
+.panel{position:relative;display:grid;grid-template-columns:minmax(0,auto);place-content:center;justify-items:center;gap:14px;text-align:center;
+  background:rgba(255,248,230,.97);border-radius:20px;padding:16px}
+.panel[hidden]{display:none}
+.panel p{margin:0;line-height:1.6}
+.panel input{width:200px;padding:8px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;text-align:center}
+.legend{width:min(480px,78vw);margin-inline:auto;display:flex;justify-content:center;gap:4px;margin-top:12px}
+.legend .gem{flex:1;min-width:0;max-width:48px}
+#rReview{display:grid;gap:8px;margin-top:12px;width:min(480px,100%)}
+#result{display:grid;justify-items:center;width:min(480px,82vw)}
+#result[hidden]{display:none}
+.verdict{display:grid;grid-template-columns:76px 1fr;width:100%;border-radius:12px;overflow:hidden;background:var(--tint);text-align:center}
+.verdict h3{margin:0;padding:8px 4px;display:grid;align-content:center;background:var(--tone);color:#fff;font-size:16px;line-height:1.3}
+.verdict h3 b{font-size:26px;line-height:1.1}
+.verdict .body{display:grid;align-content:center;gap:8px;min-height:76px;padding:8px}
+.verdict ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 10px}
+.kind+.kind{border-top:1px solid var(--tone);padding-top:8px}
+.kind h4{margin:0 0 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:17px;font-weight:900;color:var(--tone);text-align:left}
+.kind h4 span{font-size:13px;font-weight:400;color:var(--ink)}
+.verdict li{width:66px;font-size:14px;font-weight:700;line-height:1.3}
+.verdict li .gem{height:32px;margin:0 auto 2px}
+.verdict .none{text-align:left}
+.v-hit{--tone:#2c7043;--tint:#dcebd9}
+.v-wrong{--tone:#b3301f;--tint:#f8ddd5}
+.v-escape{--tone:#6b5a3a;--tint:#ece2c9}
+.big{font-size:60px;font-weight:900;line-height:1}
+#count{font-size:20px;font-weight:700}
+#cTopic{color:var(--red)}
+
+.records{margin-top:20px;background:var(--paper);border-radius:16px;padding:14px 16px}
+.records h2{margin:0 0 8px;font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px;border-bottom:1px solid #dccfae}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
+#warn{color:#a82216;font-weight:700}
+@media (max-width:480px){.verdict{grid-template-columns:60px 1fr}.verdict ul{gap:6px 4px}.panel{gap:8px;padding:10px}.panel p{line-height:1.4}.big{font-size:44px}.primary{padding:8px 28px}}
+@media (prefers-reduced-motion:reduce){.target{transition:none}.pop{animation-timing-function:steps(1)}}
+/* 現場互動版：名稱由參加頁帶入，紀錄改傳到大螢幕 */
+.records,#start label{display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+<main>
+  <h1 id="title">岩石打地鼠</h1>
+  <div class="hud"><span>得分 <b id="score">0</b></span><span>剩餘 <b id="time">10.0</b> 秒</span></div>
+  <div class="bar"><i id="bar"></i></div>
+
+  <div class="stage">
+    <div class="board" id="board"></div>
+    <form class="panel" id="start">
+      <div id="result" hidden>
+        <div class="big" id="rScore"></div>
+        <p id="rDetail"></p>
+        <div id="rReview"></div>
+      </div>
+      <div id="intro"><p><b>每局指定一種岩類，只敲那一類。</b><br>敲對加 1 分，敲錯扣 1 分。<br>用滑鼠、觸控或數字鍵 1–9。</p><div class="legend" id="legend"></div></div>
+      <label>玩家名稱<br><input id="player" maxlength="20" placeholder="可不填" autocomplete="off"></label>
+      <button class="primary" id="go">開始</button>
+    </form>
+    <div class="panel" id="count" hidden><p>這局只敲</p><div class="big" id="cTopic"></div><div class="big" id="cNum"></div></div>
+  </div>
+
+  <section class="records">
+    <h2>遊玩紀錄（<span id="total">0</span> 局）</h2>
+    <p id="warn" role="alert" hidden></p>
+    <div class="scroll"><table>
+      <thead><tr><th>時間</th><th>玩家</th><th>題目</th><th>得分</th><th>正確率</th><th>平均反應</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="row">
+      <button id="csv">匯出 CSV（每局一列）</button>
+      <button id="json">匯出 JSON（含每次點擊）</button>
+      <button id="clear">清除紀錄</button>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ===== 可調整的設定 ===== */
+const CONFIG = {
+  version: '3.0.0',          // 調整難度、岩石或計分時請一併改版本，分析時才分得開
+  durationMs: 10000,
+  spawnGapMs: [620, 460],    // 冒出間隔：開始 → 結束
+  stayMs: [1800, 1350],      // 停留時間：開始 → 結束（要留時間判斷）
+  countdownMs: 900,          // 倒數每一拍，玩家在這時候讀題
+};
+
+/* ===== 題庫 ===== */
+const ROCKS = [
+  { id: 'granite',      name: '花岡岩', group: '火成岩' },
+  { id: 'basalt',       name: '玄武岩', group: '火成岩' },
+  { id: 'andesite',     name: '安山岩', group: '火成岩' },
+  { id: 'sandstone',    name: '砂岩',   group: '沉積岩' },
+  { id: 'shale',        name: '頁岩',   group: '沉積岩' },
+  { id: 'conglomerate', name: '礫岩',   group: '沉積岩' },
+  { id: 'marble',       name: '大理岩', group: '變質岩' },
+  { id: 'gneiss',       name: '片麻岩', group: '變質岩' },
+  { id: 'slate',        name: '板岩',   group: '變質岩' },
+];
+const GROUPS = [...new Set(ROCKS.map(r => r.group))];
+const ORIGINS = {           // 結束畫面的複習提示
+  火成岩: '岩漿冷卻凝固而成',
+  沉積岩: '沉積物壓實膠結而成',
+  變質岩: '岩石受高溫高壓變成',
+};
+const rockSVG = r => `<svg class="gem" viewBox="0 0 100 90" aria-hidden="true"><use href="#rock-${r.id}"/></svg>`;
+
+/* ===== 岩石圖案：依各岩石的外觀特徵用程式畫出 ===== */
+(function drawRocks() {
+  let seed = 7;            // 固定種子，每次開啟長得一樣
+  const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647; };
+  const pick = a => a[Math.floor(rnd(0, a.length))];
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const bit = (r, c) => { // 不規則的礦物顆粒
+    const x = rnd(0, 100), y = rnd(0, 90), k = 5, a0 = rnd(0, 6);
+    return `<polygon fill="${c}" points="${many(k, i => { const a = a0 + i * 6.283 / k, q = r * rnd(.6, 1.2); return `${(x + q * Math.cos(a)).toFixed(1)},${(y + q * Math.sin(a)).toFixed(1)} `; })}"/>`;
+  };
+  const wave = (y, amp, w, c) => `<path fill="none" stroke="${c}" stroke-width="${w}" d="M-5 ${y} Q15 ${y - amp} 32 ${y} T68 ${y} T108 ${y}"/>`;
+  const chunk = ['8,52 18,20 44,6 74,12 94,40 88,74 60,86 24,80', '6,44 24,14 58,8 86,24 95,56 76,82 38,86 12,72', '10,60 14,28 38,10 68,8 92,30 92,62 70,84 30,84'];
+  const slab = ['4,40 14,26 82,20 96,30 93,50 97,62 84,76 16,80 6,68 9,54', '5,36 24,20 92,26 95,44 90,58 94,72 72,80 10,74 8,56 3,50'];
+  const art = {
+    granite: [chunk[0], '#d9c3b8', () => many(26, () => bit(7, pick(['#efe6df', '#cf9f8f', '#e6d3c8', '#a9a3a0']))) + many(26, () => bit(3.2, '#2f2c2c'))],
+    basalt: [chunk[1], '#3f4347', () => many(30, () => bit(3, '#4f5459')) + many(20, () => `<ellipse cx="${rnd(5, 95)}" cy="${rnd(8, 85)}" rx="${rnd(1.5, 4.5)}" ry="${rnd(1.2, 3)}" fill="#1b1d1f"/>`)],
+    andesite: [chunk[2], '#8d9291', () => many(40, () => bit(2, '#7b807f')) + many(20, () => `<rect x="${rnd(5, 90)}" y="${rnd(8, 82)}" width="${rnd(5, 9)}" height="3" fill="${pick(['#eef0ea', '#eef0ea', '#33383a'])}" transform="rotate(${rnd(-50, 50)} 50 45)"/>`)],
+    sandstone: [chunk[1], '#d8a35f', () => many(5, i => wave(14 + i * 17, 3, 5, i % 2 ? '#c98d49' : '#e6bb7e')) + many(130, () => `<circle cx="${rnd(0, 100)}" cy="${rnd(0, 90)}" r=".9" fill="${pick(['#a56c30', '#f4d9a8'])}"/>`)],
+    shale: [slab[0], '#75675a', () => many(16, i => `<path d="M0 ${20 + i * 4} L45 ${19 + i * 4 + rnd(-1, 1)} L100 ${17 + i * 4}" fill="none" stroke="${i % 3 ? '#574b41' : '#94857a'}" stroke-width="${rnd(.8, 1.8)}"/>`)],
+    conglomerate: [chunk[2], '#a07a55', () => many(26, () => `<ellipse cx="${rnd(5, 95)}" cy="${rnd(8, 84)}" rx="${rnd(5, 12)}" ry="${rnd(4, 8)}" fill="${pick(['#d9cdbb', '#7d8488', '#b5654a', '#ece4d4', '#5f5a55'])}" stroke="#5e432c" stroke-width="1.2" transform="rotate(${rnd(-25, 25)} 50 45)"/>`)],
+    marble: [chunk[0], '#f4f3f0', () => many(6, i => `<path d="M${-5 + i * 18} -2 q${rnd(8, 18)} 22 ${rnd(-4, 8)} 44 t${rnd(6, 16)} 52" fill="none" stroke="${pick(['#a4abb0', '#c3c8cb'])}" stroke-width="${rnd(1, 3.2)}"/>`)],
+    gneiss: [chunk[1], '#d8d0c6', () => many(9, i => wave(8 + i * 10, 9, i % 2 ? 3 : 5.5, i % 3 === 1 ? '#b98f80' : '#3e3d40'))],
+    slate: [slab[1], '#485a68', () => many(6, i => `<path d="M0 ${30 + i * 9} L100 ${24 + i * 9}" stroke="${i % 2 ? '#2f3d48' : '#7489978c'}" stroke-width="1.6"/>`) + '<polygon points="5,36 24,20 92,26 78,38" fill="#6d8494"/>'],
+  };
+  $('defs').innerHTML = Object.entries(art).map(([id, [shape, base, detail]]) =>
+    `<clipPath id="clip-${id}"><polygon points="${shape}"/></clipPath><g id="rock-${id}"><g clip-path="url(#clip-${id})"><rect width="100" height="90" fill="${base}"/>${detail()}</g><polygon points="${shape}" fill="none" stroke="#15191c" stroke-width="2.5" stroke-linejoin="round"/></g>`).join('');
+  $('legend').innerHTML = ROCKS.map(rockSVG).join('');
+})();
+
+/* ===== 資料存放：之後要改傳到伺服器，只需改這一區 ===== */
+const tell = msg => parent.postMessage({ from: 'rock-sort', ...msg }, '*');
+const store = {
+  all: () => [],
+  clear() {},
+  add(s) {
+    const rocks = type => s.events.filter(e => e.type === type).map(e => e.rock);
+    tell({ type: 'finish', play: { id: s.id, topic: s.topic, completed: s.completed, score: s.score, hits: s.hits, wrong: s.wrong,
+      accuracy: s.accuracy, avgReactionMs: s.avgReactionMs, maxCombo: s.maxCombo, wrongRocks: rocks('wrong'), escapedRocks: rocks('escape') } });
+  },
+};
+const FIXED = new URLSearchParams(location.search).get('topic');   // 現場比賽統一題目
+
+const board = $('board');
+const holes = Array.from({ length: 9 }, (_, i) => {
+  const el = document.createElement('div');
+  el.className = 'hole';
+  el.dataset.i = i;
+  el.innerHTML = `<div class="target"></div><span class="key">${keyOf(i)}</span>`;
+  board.append(el);
+  return { el, slot: el.querySelector('.target'), target: null };
+});
+// 鍵盤位置對應數字鍵盤：上排 789、中排 456、下排 123
+function keyOf(i) { return [7, 8, 9, 4, 5, 6, 1, 2, 3][i]; }
+
+let game = null;       // 進行中的一局
+let counting = false;
+let audio = null;
+let topic = null;      // 這局要敲的岩類
+
+const lerp = ([a, b], p) => a + (b - a) * p;
+const round = n => Math.round(n);
+const any = list => list[Math.floor(Math.random() * list.length)];
+
+function beep(freq, len = .08) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = 'square'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq / 2, t + len);
+  g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+
+/* ===== 遊戲流程 ===== */
+$('start').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (game || counting) return;
+  counting = true;
+  document.activeElement?.blur();
+  try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; }
+  topic = GROUPS.includes(FIXED) ? FIXED : any(GROUPS.filter(g => g !== topic));
+  tell({ type: 'start' });
+  $('title').textContent = '只敲' + topic;
+  $('cTopic').textContent = topic;
+  $('start').hidden = true;
+  $('score').textContent = '0';
+  $('time').textContent = (CONFIG.durationMs / 1000).toFixed(1);
+  $('bar').style.transform = '';
+  $('count').hidden = false;
+  for (const n of [3, 2, 1]) {
+    $('cNum').textContent = n;
+    beep(440);
+    await new Promise(r => setTimeout(r, CONFIG.countdownMs));
+  }
+  $('count').hidden = true;
+  counting = false;
+  begin();
+});
+
+function begin() {
+  game = {
+    t0: performance.now(), startedAt: new Date().toISOString(), topic,
+    player: $('player').value.trim(), nextSpawn: 0, lastHole: -1, bag: [],
+    correct: 0, wrong: 0, combo: 0, maxCombo: 0, targetId: 0, events: [],
+  };
+  if (document.hidden) return finish(false);
+  requestAnimationFrame(tick);
+}
+
+function log(type, t, extra) { game.events.push({ t: round(t), type, ...extra }); }
+const facts = (i, x) => ({ hole: i + 1, target: x.id, rock: x.rock.name, group: x.rock.group, shouldHit: x.shouldHit });
+
+function tick() {
+  if (!game) return;
+  const t = performance.now() - game.t0;
+  if (t >= CONFIG.durationMs) return finish(true);
+  const p = t / CONFIG.durationMs;
+  holes.forEach((h, i) => {
+    if (h.target && t >= h.target.until) {
+      // escape：該敲沒敲；pass：不該敲，正確放過
+      log(h.target.shouldHit ? 'escape' : 'pass', t, facts(i, h.target));
+      if (h.target.shouldHit) game.combo = 0;
+      h.target = null;
+      h.el.classList.remove('up');
+    }
+  });
+  if (t >= game.nextSpawn) {
+    spawn(t, p);
+    game.nextSpawn = t + lerp(CONFIG.spawnGapMs, p) * (.8 + Math.random() * .4);
+  }
+  $('time').textContent = ((CONFIG.durationMs - t) / 1000).toFixed(1);
+  $('bar').style.transform = `scaleX(${1 - p})`;
+  requestAnimationFrame(tick);
+}
+
+// 每 4 顆固定 2 顆該敲、2 顆不該敲（順序隨機），讓每局難度接近
+function nextShouldHit() {
+  if (!game.bag.length) game.bag = [true, true, false, false];
+  return game.bag.splice(Math.floor(Math.random() * game.bag.length), 1)[0];
+}
+
+function spawn(t, p) {
+  const free = holes.map((_, i) => i).filter(i =>
+    !holes[i].target && i !== game.lastHole && !holes[i].el.classList.contains('bonk'));
+  if (!free.length) return;
+  const i = any(free);
+  const stay = lerp(CONFIG.stayMs, p);
+  const shouldHit = nextShouldHit();
+  const rock = any(ROCKS.filter(r => (r.group === game.topic) === shouldHit));
+  game.lastHole = i;
+  holes[i].slot.innerHTML = rockSVG(rock) + `<span class="name">${rock.name}</span>`;
+  holes[i].target = { id: ++game.targetId, rock, shouldHit, at: t, until: t + stay };
+  holes[i].el.classList.add('up');
+  log('spawn', t, { ...facts(i, holes[i].target), stayMs: round(stay) });
+}
+
+// i 為 null 代表點到洞與洞之間的空地
+function whack(i, input) {
+  if (!game) return;
+  const t = performance.now() - game.t0;
+  if (t >= CONFIG.durationMs) return;
+  const h = i === null ? null : holes[i];
+  if (!h?.target) {
+    log('miss', t, { hole: h ? i + 1 : null, input });
+    game.combo = 0;
+    beep(130);
+    if (h) pop(h.el, '落空');
+    return;
+  }
+  const x = h.target;
+  log(x.shouldHit ? 'hit' : 'wrong', t, { ...facts(i, x), reactionMs: round(t - x.at), input });
+  h.target = null;
+  if (x.shouldHit) {
+    game.correct++;
+    game.maxCombo = Math.max(game.maxCombo, ++game.combo);
+    pop(h.el, '+1');
+    beep(620);
+  } else {
+    game.wrong++;
+    game.combo = 0;
+    pop(h.el, '−1 ' + x.rock.group, true);
+    beep(180, .2);
+  }
+  $('score').textContent = scoreOf(game);
+  h.el.classList.remove('up');
+  h.el.classList.add('bonk');
+  setTimeout(() => h.el.classList.remove('bonk'), 160);
+}
+
+const scoreOf = g => Math.max(0, g.correct - g.wrong);
+
+function pop(el, text, bad) {
+  const s = document.createElement('span');
+  s.className = bad ? 'pop bad' : 'pop'; s.textContent = text;
+  el.append(s);
+  setTimeout(() => s.remove(), bad ? 1000 : 500);
+}
+
+// 結束畫面的一區：同一種岩石合併並標次數；敲錯與漏掉再依岩類分組，附上成因
+function verdict(type, icon, label, events) {
+  const count = name => events.filter(e => e.rock === name).length;
+  const list = rocks => '<ul>' + rocks.map(r =>
+    `<li>${rockSVG(r)}${r.name}${count(r.name) > 1 ? ' ×' + count(r.name) : ''}</li>`).join('') + '</ul>';
+  const seen = ROCKS.filter(r => count(r.name));
+  const body = !seen.length ? '<p class="none">沒有</p>'
+    : type === 'hit' ? list(seen)
+    : GROUPS.filter(g => seen.some(r => r.group === g)).map(g =>
+        `<div class="kind"><h4>${g}<span>${ORIGINS[g]}</span></h4>${list(seen.filter(r => r.group === g))}</div>`).join('');
+  return `<section class="verdict v-${type}"><h3><b>${icon} ${events.length}</b>${label}</h3><div class="body">${body}</div></section>`;
+}
+
+function finish(completed) {
+  const g = game;
+  game = null;
+  const left = holes.filter(h => h.target).map(h => h.target);
+  holes.forEach(h => { h.target = null; h.el.classList.remove('up', 'bonk'); });
+
+  const of = type => g.events.filter(e => e.type === type);
+  const reactions = of('hit').map(e => e.reactionMs);
+  const hits = g.correct, wrong = g.wrong;
+  const session = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    version: CONFIG.version,
+    player: g.player,
+    startedAt: g.startedAt,
+    durationMs: CONFIG.durationMs,
+    completed,                                  // false：中途切走分頁
+    topic: g.topic,
+    score: scoreOf(g),
+    spawned: of('spawn').length,
+    hits, wrong,                                // 敲對、敲錯
+    escaped: of('escape').length,               // 該敲沒敲
+    passed: of('pass').length,                  // 不該敲，正確放過
+    misses: of('miss').length,                  // 敲到空的地方
+    remaining: left.length,                     // 時間到時還在場上，不算對錯
+    accuracy: hits + wrong ? +(hits / (hits + wrong)).toFixed(3) : null,
+    avgReactionMs: hits ? round(reactions.reduce((a, b) => a + b, 0) / hits) : null,
+    bestReactionMs: hits ? Math.min(...reactions) : null,
+    maxCombo: g.maxCombo,
+    wrongRocks: of('wrong').map(e => e.rock).join('、'),
+    escapedRocks: of('escape').map(e => e.rock).join('、'),
+    screen: `${innerWidth}x${innerHeight}`,
+    events: g.events,
+  };
+  $('warn').hidden = true;
+  try { store.add(session); }
+  catch (err) { warn('這一局沒有存成功，請先匯出再清除紀錄。（' + err.message + '）'); }
+
+  $('rReview').innerHTML = completed
+    ? verdict('hit', '✓', '敲對', of('hit')) + verdict('wrong', '✗', '敲錯', of('wrong')) + verdict('escape', '！', '漏掉', of('escape'))
+    : '';
+
+  $('time').textContent = completed ? '0.0' : '—';
+  $('bar').style.transform = 'scaleX(0)';
+  $('intro').hidden = true;
+  $('result').hidden = false;
+  $('rScore').textContent = completed ? `${session.score} 分` : '已中斷';
+  $('rDetail').textContent = completed
+    ? `題目：只敲${g.topic}`
+    : '你離開了遊戲畫面，這局會標記為未完成。';
+  $('go').textContent = '再玩一次';
+  $('start').hidden = false;
+  // 避免最後一下連點誤觸「再玩一次」
+  $('go').disabled = true;
+  setTimeout(() => { $('go').disabled = false; }, 700);
+  render();
+}
+
+/* ===== 輸入 ===== */
+board.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const el = e.target.closest('.hole');
+  whack(el ? +el.dataset.i : null, e.pointerType || 'mouse');
+});
+addEventListener('keydown', e => {
+  if (!game || e.repeat || !/^[1-9]$/.test(e.key)) return;
+  e.preventDefault();
+  whack(holes.findIndex((_, i) => keyOf(i) === +e.key), 'keyboard');
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && game) finish(false); });
+
+/* ===== 紀錄與匯出 ===== */
+const pct = v => v === null ? '—' : Math.round(v * 100) + '%';
+const ms = v => v === null ? '—' : v + ' 毫秒';
+function warn(text) { $('warn').textContent = text; $('warn').hidden = false; }
+
+function render() {
+  let list;
+  try { list = store.all(); } catch (err) { list = []; warn('無法讀取紀錄：' + err.message); }
+  $('total').textContent = list.length;
+  $('rows').replaceChildren(...list.slice(-8).reverse().map(s => {
+    const tr = document.createElement('tr');
+    const cells = [new Date(s.startedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+      s.player || '（未填）', s.topic, s.completed ? s.score : s.score + '（中斷）', pct(s.accuracy), ms(s.avgReactionMs)];
+    for (const c of cells) tr.insertCell().textContent = c;
+    return tr;
+  }));
+  for (const id of ['csv', 'json', 'clear']) $(id).disabled = !list.length;
+}
+
+function toCSV(list) {
+  const cols = ['id', 'version', 'player', 'startedAt', 'durationMs', 'completed', 'topic', 'score', 'spawned', 'hits', 'wrong',
+    'escaped', 'passed', 'misses', 'remaining', 'accuracy', 'avgReactionMs', 'bestReactionMs', 'maxCombo', 'wrongRocks', 'escapedRocks', 'screen'];
+  const cell = v => {
+    let s = String(v ?? '');
+    if (/^[=+\-@]/.test(s)) s = "'" + s;       // 防止玩家名稱被 Excel 當成公式
+    return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+  };
+  return '\uFEFF' + [cols, ...list.map(s => cols.map(c => s[c]))].map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+function download(text, type, ext) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = `岩石分類紀錄_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('csv').onclick = () => download(toCSV(store.all()), 'text/csv;charset=utf-8', 'csv');
+$('json').onclick = () => download(JSON.stringify(store.all(), null, 2), 'application/json', 'json');
+$('clear').onclick = () => {
+  if (confirm('確定清除這個瀏覽器裡的所有紀錄？清除後無法復原，建議先匯出。')) { store.clear(); $('warn').hidden = true; render(); }
+};
+render();
+</script>
+</body>
+</html>
