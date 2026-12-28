@@ -21,7 +21,7 @@ footer{font-size:calc(1.2*var(--u))}#w{font-size:calc(1.4*var(--u));line-height:
 </style></head><body>
 <button id="back" hidden>← 回到我的頁面</button>
 <header><h1>大家的結果</h1><span id="n">連線中…</span><button id="new" hidden>開始新場次</button><button id="qr" title="放大 QR code" aria-label="放大 QR code"></button><footer id="f"></footer></header>
-<main><section id="game"><h2>岩石打地鼠：<span id="topic"></span> <small id="gn"></small></h2>
+<main><section id="game"><h2>岩石打地鼠<span id="topic"></span> <small id="gn"></small></h2>
 <div id="list" tabindex="0" aria-label="遊戲名次"><table><thead><tr><th>名次</th><th>暱稱</th><th>得分</th><th>正確率</th><th>反應</th></tr></thead><tbody id="r"></tbody></table></div><div class="tiles" id="k"></div><div id="w"></div></section>
 <section id="polls"></section></main>
 <div id="big" hidden><b>掃描後，照自己的速度完成</b><div></div><button>看結果</button></div>
@@ -34,7 +34,7 @@ const q = qrcode(0, 'M'); q.addData(new URL('index.html', location.href).href.re
 const svg = q.createSvgTag({ scalable: true, margin: 4 }); $('qr').innerHTML = svg; big.children[1].innerHTML = svg;
 $('qr').onclick = () => { big.hidden = false; big.children[2].focus(); }; big.children[2].onclick = () => { big.hidden = true; };
 const pct = v => v == null ? '—' : Math.round(v * 100) + '%', sec = v => v == null ? '—' : (v / 1000).toFixed(2) + ' 秒';
-$('topic').textContent = '只敲' + GAME_TOPIC;
+$('topic').textContent = GAME_TOPIC && '：只敲' + GAME_TOPIC;
 const cards = QUESTIONS.map(q => `<div class="poll"><h2>${q.title} <small></small></h2>${q.options.map(o => `<div class="bar"><span>${o}</span><div><i style="width:0"></i></div><b></b></div>`).join('')}</div>`);
 // 分成兩欄，讓兩欄的高度最接近
 const size = QUESTIONS.map(q => q.options.length + 2), sum = l => l.reduce((a, b) => a + b, 0), tall = k => Math.max(sum(size.slice(0, k)), sum(size.slice(k)));
