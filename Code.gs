@@ -7,19 +7,36 @@ const HEAD = ['隱藏暱稱', '暱稱', '完成時間', '最佳得分', '正確�
   '任教階段', '任教科目', '用過哪些 AI', '做過互動教材', '用過 AI agent', '最想用 AI 做什麼'];   // 「代碼」右邊的欄位是問題，標題可以在試算表直接改
 const ID_COL = 12, Q_COL = 13, MAX_Q = 10, MAX_PEOPLE = 2000, SEP = '；';
 
+const PAGE = 'https://xun73.github.io/rock-sheet/results.html';
+
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('現場互動').addItem('開始新場次（保留舊資料）', 'newSession').addToUi();
+  SpreadsheetApp.getUi().createMenu('現場互動').addItem('開始新場次（保留舊資料）', 'newSession').addItem('顯示我的專用連結', 'showLink').addToUi();
 }
 
-/** 舊資料改名留存，再開一張空白的「作答」。手機上的進度會重新開始。 */
-function newSession() {
+/** 專用連結：在自己的電腦或手機打開一次，結果頁就會出現「開始新場次」按鈕。請不要分享。 */
+function showLink() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('host')) props.setProperty('host', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+  const link = PAGE + '#host=' + props.getProperty('host');
+  const html = '<p style="font:16px sans-serif">請不要分享這個連結。在自己的電腦或手機各打開一次即可。</p><textarea readonly rows="4" style="width:100%;font-size:15px" onclick="this.select()">' + link +
+    '</textarea><p style="font:16px sans-serif"><a href="' + link + '" target="_blank">在這台電腦打開</a></p>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(240), '我的專用連結');
+}
+
+function newSession() { start_(null); }
+
+/** 舊資料改名留存，再開一張空白的「作答」。手機上的進度會重新開始。titles 是題目標題。 */
+function start_(titles) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    const props = PropertiesService.getScriptProperties();
+    if (titles) props.setProperty('titles', JSON.stringify(titles));
     const book = SpreadsheetApp.getActiveSpreadsheet(), old = book.getSheetByName(SHEET);
-    if (old) old.setName(SHEET + ' ' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HHmmss'));
-    PropertiesService.getScriptProperties().setProperty('session', Date.now().toString(36));
+    if (old && old.getLastRow() > 1) old.setName(SHEET + ' ' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HHmmss'));
+    props.setProperty('session', Date.now().toString(36));
     CacheService.getScriptCache().remove('results');
-    sheet_();
+    head_(sheet_());
+    SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
 }
 
@@ -36,6 +53,12 @@ function doGet(e) {
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'format' }); }
+  if (b && b.action === 'new') {                  // 結果頁的「開始新場次」按鈕
+    const key = PropertiesService.getScriptProperties().getProperty('host');
+    if (!key || b.key !== key) return json_({ ok: false, error: 'key' });
+    try { start_(Array.isArray(b.titles) ? b.titles.slice(0, MAX_Q).map(t => text_(t, 40)) : null); return json_({ ok: true }); }
+    catch (err) { return json_({ ok: false, error: 'server' }); }
+  }
   const id = String(b && b.id || ''), name = text_(b && b.name, 10);
   if (!/^[0-9a-f]{32}$/.test(id) || !name) return json_({ ok: false, error: 'format' });
   const lock = LockService.getScriptLock();
@@ -90,14 +113,20 @@ function sheet_() {
   const book = SpreadsheetApp.getActiveSpreadsheet(); let sh = book.getSheetByName(SHEET);
   if (sh) return sh;
   sh = book.insertSheet(SHEET, 0);
-  sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
   sh.setFrozenRows(1);
   // 文字欄固定為純文字，暱稱才不會被當成日期或公式
   [[2, 1], [10, 1], [ID_COL, 1], [Q_COL, MAX_Q]].forEach(c => {
     if (sh.getMaxColumns() < c[0] + c[1] - 1) sh.insertColumnsAfter(sh.getMaxColumns(), c[0] + c[1] - 1 - sh.getMaxColumns());
     sh.getRange(2, c[0], sh.getMaxRows() - 1, c[1]).setNumberFormat('@');
   });
+  head_(sh);
   return sh;
+}
+/** 第一列標題；題目標題由結果頁帶過來，沒有時用上面的預設 */
+function head_(sh) {
+  const titles = JSON.parse(PropertiesService.getScriptProperties().getProperty('titles') || 'null') || HEAD.slice(Q_COL - 1);
+  const row = HEAD.slice(0, Q_COL - 1).concat(titles); while (row.length < Q_COL - 1 + MAX_Q) row.push('');
+  sh.getRange(1, 1, 1, row.length).setValues([row]).setFontWeight('bold');
 }
 function session_() { return PropertiesService.getScriptProperties().getProperty('session') || 'first'; }
 function text_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f；]/g, ' ').trim().replace(/^[=+\-@']+/, '').trim().slice(0, max); }

@@ -3,7 +3,7 @@
 :root{--u:min(1vw,1.7778vh)}
 html,body{height:100%}body{font-size:calc(1.55*var(--u));padding:calc(1.6*var(--u)) calc(2.4*var(--u));display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:calc(2*var(--u));margin-bottom:calc(.8*var(--u))}h1{margin:0;font-size:calc(2.9*var(--u));line-height:1.2}
-#n{font-size:calc(1.9*var(--u));margin-right:auto}@media(max-width:800px){header{flex-wrap:wrap}footer{order:9;width:100%}}#back{padding:8px 16px;font-size:18px;font-weight:700;margin-bottom:14px;align-self:flex-start}#qr{width:calc(6.5*var(--u));padding:0;border-width:1px;flex:none}#qr svg,#big svg{display:block;width:100%;height:auto}
+#new{padding:calc(.5*var(--u)) calc(1.2*var(--u));font-size:calc(1.4*var(--u))}#n{font-size:calc(1.9*var(--u));margin-right:auto}@media(max-width:800px){header{flex-wrap:wrap}footer{order:9;width:100%}}#back{padding:8px 16px;font-size:18px;font-weight:700;margin-bottom:14px;align-self:flex-start}#qr{width:calc(6.5*var(--u));padding:0;border-width:1px;flex:none}#qr svg,#big svg{display:block;width:100%;height:auto}
 main{flex:1;min-height:0;display:grid;grid-template-columns:1.12fr 2fr;grid-template-rows:minmax(0,1fr);gap:calc(2.2*var(--u))}#polls{display:grid;grid-template-columns:1fr 1fr;gap:calc(2.2*var(--u))}
 h2{margin:0 0 calc(.6*var(--u));font-size:calc(1.75*var(--u));line-height:1.3}h2 small{font-size:calc(1.3*var(--u));font-weight:400}
 #game{display:flex;flex-direction:column;min-height:0}#list{min-height:0;overflow:auto;border:1px solid var(--line)}#game>:not(#list){flex:none}
@@ -20,7 +20,7 @@ footer{font-size:calc(1.2*var(--u))}#w{font-size:calc(1.4*var(--u));line-height:
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style></head><body>
 <button id="back" hidden>← 回到我的頁面</button>
-<header><h1>大家的結果</h1><span id="n">連線中…</span><button id="qr" title="放大 QR code" aria-label="放大 QR code"></button><footer id="f"></footer></header>
+<header><h1>大家的結果</h1><span id="n">連線中…</span><button id="new" hidden>開始新場次</button><button id="qr" title="放大 QR code" aria-label="放大 QR code"></button><footer id="f"></footer></header>
 <main><section id="game"><h2>岩石打地鼠：<span id="topic"></span> <small id="gn"></small></h2>
 <div id="list" tabindex="0" aria-label="遊戲名次"><table><thead><tr><th>名次</th><th>暱稱</th><th>得分</th><th>正確率</th><th>反應</th></tr></thead><tbody id="r"></tbody></table></div><div class="tiles" id="k"></div><div id="w"></div></section>
 <section id="polls"></section></main>
@@ -54,6 +54,22 @@ function draw(d) {
     q.options.forEach((o, k) => { const v = p.counts[o] || 0, bar = box.children[k + 1]; bar.querySelector('i').style.width = (p.n ? v / p.n * 100 : 0) + '%'; bar.lastChild.textContent = p.n ? `${pct(v / p.n)}（${v} 人）` : '—'; });
   });
 }
+// 講者專用：打開專用連結（#host=…）一次後，這台裝置就會記住，並把密鑰從網址列拿掉
+const KEY = 'rocksheet-host', given = location.hash.match(/^#host=([0-9a-f]{64})$/);
+let host = ''; try { if (given) localStorage.setItem(KEY, given[1]); host = localStorage.getItem(KEY) || ''; } catch { host = given ? given[1] : ''; }
+if (given) history.replaceState(null, '', location.pathname + location.search);
+$('new').hidden = !host || DEMO || ME;
+$('new').onclick = async () => {
+  if (!confirm('開始新場次？\n\n目前的資料會保留在試算表，結果頁歸零，大家要重新作答。')) return;
+  const b = $('new'); b.disabled = true; b.textContent = '處理中…'; let say = '已歸零';
+  try { await sendData({ action: 'new', key: host, titles: QUESTIONS.map(q => q.title) }); draw(await getData('results')); }
+  catch (e) {
+    say = '沒有成功，請再試一次';
+    if (e.message === 'format') say = '請先更新 Code.gs';
+    if (e.message === 'key') { say = '連結已失效，請重新取得'; try { localStorage.removeItem(KEY); } catch {} }
+  }
+  b.textContent = say; setTimeout(() => { b.textContent = '開始新場次'; b.disabled = false; }, 4000);
+};
 async function loop() {
   if (document.hidden) return setTimeout(loop, 2000);      // 沒在看的分頁不查詢
   try { draw(await getData('results')); $('f').textContent = '更新時間 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false }); }
